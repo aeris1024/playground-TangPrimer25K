@@ -2,6 +2,9 @@
 
 module tb_top;
     localparam integer TEST_BURSTS = 32;
+    localparam integer STRESS_TRANSFERS = 128;
+    // Floor of 64 ms / 8192 refreshes / 40 ns at 25 MHz.
+    localparam integer MAX_REFRESH_GAP = 195;
     reg clk = 1'b0;
     reg reset_button = 1'b1;
     wire led_ready, led_done;
@@ -47,13 +50,14 @@ module tb_top;
     wire [1:0]  u_ba, u_dqm;
     wire [15:0] u_dq;
     wire        u_model_init_ok;
-    wire [31:0] u_refresh_count, u_write_bursts, u_read_bursts;
+    reg refresh_stress_active = 1'b0;
+    wire integer stress_refreshes [0:1];
+    wire integer stress_max_gap [0:1];
     reg  [15:0] u_read_buf [0:7];
     integer     u_idx;
 
     sdram_controller #(
-        .INIT_WAIT_CYCLES(8),
-        .REFRESH_INTERVAL_CYCLES(40)
+        .INIT_WAIT_CYCLES(8)
     ) unit_ctrl (
         .clk(dut.sys_clk), .reset(u_reset),
         .cmd_valid(u_cmd_valid), .cmd_ready(u_cmd_ready),
@@ -74,8 +78,15 @@ module tb_top;
         .sdram_ras_n(u_ras_n), .sdram_cas_n(u_cas_n),
         .sdram_we_n(u_we_n), .sdram_addr(u_addr),
         .sdram_ba(u_ba), .sdram_dqm(u_dqm), .sdram_dq(u_dq),
-        .init_ok(u_model_init_ok), .refresh_count(u_refresh_count),
-        .write_burst_count(u_write_bursts), .read_burst_count(u_read_bursts)
+        .init_ok(u_model_init_ok), .refresh_count(),
+        .write_burst_count(), .read_burst_count()
+    );
+    sdram_refresh_monitor #(
+        .DESIGN_NAME("007_sdram_bist"), .MAX_GAP_CYCLES(MAX_REFRESH_GAP)
+    ) refresh_monitor (
+        .clk(sdram_clk), .enable(refresh_stress_active), .chip_select(u_cs),
+        .command({u_ras_n, u_cas_n, u_we_n}),
+        .refresh_count(stress_refreshes), .max_gap(stress_max_gap)
     );
 
     always #10 clk = ~clk;
@@ -153,6 +164,10 @@ module tb_top;
             repeat (4) @(posedge dut.sys_clk);
             u_reset <= 1'b0;
             while (!u_init_done) @(posedge dut.sys_clk);
+            if (!u_model_init_ok) begin
+                $display("TEST 007_sdram_bist ... FAIL (controller initialization)");
+                $fatal(1);
+            end
 
             // 1. Chip 0 vs Chip 1 isolation (same row/bank/col, different sdram_cs)
             do_write(25'h000_0000, 16'h1000, 2'b00);
@@ -187,12 +202,64 @@ module tb_top;
             do_read_check(25'h000_01f8, 16'h6600, 2'b00);
             // Confirm col 0 was not clobbered by wraparound
             do_read_check(25'h000_0000, 16'h1000, 2'b00);
+        end
+    endtask
 
-            if (!u_model_init_ok || u_refresh_count < 18) begin
-                $display("TEST 007_sdram_bist ... FAIL (controller refresh check failed: %0d)",
-                         u_refresh_count);
+    task automatic verify_refresh_under_load;
+        integer accepted, completed, read_beats, cycles, k;
+        begin
+            accepted = 0;
+            completed = 0;
+            read_beats = 0;
+            // Keep cmd_valid asserted across all handshakes. Write then read
+            // the same eight words on each chip before switching chips.
+            // Let the final cmd_done from the preceding check clear first.
+            @(posedge dut.sys_clk);
+            @(negedge dut.sys_clk);
+            for (k = 0; k < 8; k = k + 1)
+                u_write_buf[k] = 16'hc100 + k[15:0];
+            refresh_stress_active = 1'b1;
+            u_cmd_address = 25'h000_0020;
+            u_cmd_write = 1'b1;
+            u_write_mask = 2'b00;
+            u_cmd_valid = 1'b1;
+
+            for (cycles = 0; cycles < 4000 && completed < STRESS_TRANSFERS; cycles = cycles + 1) begin
+                @(posedge dut.sys_clk);
+                if (u_cmd_valid && u_cmd_ready) begin
+                    accepted = accepted + 1;
+                    u_cmd_address[24] <= accepted[1];
+                    u_cmd_write <= !accepted[0];
+                    u_cmd_valid <= accepted < STRESS_TRANSFERS;
+                end
+                if (u_read_valid) begin
+                    if (!completed[0] || u_read_index !== read_beats[2:0] ||
+                        u_read_data !== (16'hc100 + read_beats[15:0])) begin
+                        $display("TEST 007_sdram_bist ... FAIL (stress transfer=%0d beat=%0d index=%0d data=%h)",
+                                 completed, read_beats, u_read_index, u_read_data);
+                        $fatal(1);
+                    end
+                    read_beats = read_beats + 1;
+                end
+                if (u_cmd_done) begin
+                    if (read_beats != (completed[0] ? 8 : 0)) begin
+                        $display("TEST 007_sdram_bist ... FAIL (stress transfer=%0d read beats=%0d)",
+                                 completed, read_beats);
+                        $fatal(1);
+                    end
+                    completed = completed + 1;
+                    read_beats = 0;
+                end
+            end
+            if (accepted != STRESS_TRANSFERS || completed != STRESS_TRANSFERS ||
+                stress_refreshes[0] < 2 || stress_refreshes[1] < 2) begin
+                $display("TEST 007_sdram_bist ... FAIL (stress accepted=%0d completed=%0d refreshes chip0=%0d chip1=%0d)",
+                         accepted, completed, stress_refreshes[0], stress_refreshes[1]);
                 $fatal(1);
             end
+            $display("SDRAM refresh under load: transfers=%0d chip0=%0d max=%0d cycles chip1=%0d max=%0d cycles limit=%0d",
+                     completed, stress_refreshes[0], stress_max_gap[0],
+                     stress_refreshes[1], stress_max_gap[1], MAX_REFRESH_GAP);
         end
     endtask
 
@@ -212,6 +279,7 @@ module tb_top;
                     $fatal(1);
                 end
                 verify_controller_corners();
+                verify_refresh_under_load();
                 $display("TEST 007_sdram_bist ... PASS");
                 $finish;
             end

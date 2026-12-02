@@ -2,6 +2,6 @@ name = "007_sdram_bist"
 board = "tang_primer_25k"
 top = "top"
 sources = ["../../common/rtl/sdram_pll_25m.sv", "../../common/rtl/reset_sync.sv", "../../common/rtl/sdram_controller.sv", "../../common/rtl/sdram_bist.sv", "rtl/top.sv"]
-sim_sources = ["../../common/sim/sdram_model.sv"]
+sim_sources = ["../../common/sim/sdram_model.sv", "../../common/sim/sdram_refresh_monitor.sv"]
 constraints = ["../../common/constraints/tang_primer_25k_sdram.cst", "../../common/constraints/tang_primer_25k_sdram.sdc"]
 testbench = "sim/tb_top.sv"
