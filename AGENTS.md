@@ -16,8 +16,9 @@ Run commands in this order and stop on the first failure:
 ```
 
 - Prefer CLI output and logs over driving the Gowin GUI.
-- `program` uses Gowin Programmer operation 2 for volatile SRAM. Flash
-  programming is intentionally disabled until a board-specific flow is tested.
+- `program` uses Gowin Programmer operation 2 for volatile SRAM by default.
+  `--flash` uses operation 54 on `tang_primer_25k` to erase, program, and
+  verify external Flash; confirm power-cycle boot when testing Flash.
 - Do not claim hardware success without a successful programmer exit and a
   user-observed LED/UART/result signal.
 - Treat missing external tools or disconnected hardware as an environment

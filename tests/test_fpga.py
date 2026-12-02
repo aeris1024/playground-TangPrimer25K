@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+import argparse
+import contextlib
 import importlib.util
+import io
 import os
 from pathlib import Path
 import stat
 import sys
 import tempfile
+import threading
 import unittest
+from unittest import mock
 
 
 MODULE_PATH = Path(__file__).resolve().parents[1] / "tools" / "fpga.py"
@@ -158,6 +163,91 @@ class FpgaCliTests(unittest.TestCase):
             fpga._parse_programmer_locations(output, "USB Debugger A"),
             ["201745", "201746"],
         )
+
+    def test_program_command_uses_gowin_flash_verify_mode(self) -> None:
+        board = fpga.load_board("tang_primer_25k")
+        command = fpga.program_command(
+            Path("programmer_cli.exe"), board, Path("blink.fs"), "201745", flash=True
+        )
+        self.assertEqual(command[command.index("--run") + 1], "54")
+        self.assertEqual(command[command.index("--fsFile") + 1], "blink.fs")
+
+    def test_programmer_output_is_streamed_and_logged(self) -> None:
+        class Output(io.StringIO):
+            def __init__(self) -> None:
+                super().__init__()
+                self.received = threading.Event()
+
+            def write(self, text: str) -> int:
+                result = super().write(text)
+                if "progress" in self.getvalue():
+                    self.received.set()
+                return result
+
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "program.log"
+            release = Path(directory) / "release"
+            script = (
+                "import pathlib,sys,time; "
+                "print('progress', flush=True); "
+                "p=pathlib.Path(sys.argv[1]); "
+                "exec('while not p.exists():\\n time.sleep(0.01)'); "
+                "print('finished', flush=True)"
+            )
+            output = Output()
+            result = []
+            with contextlib.redirect_stdout(output):
+                worker = threading.Thread(target=lambda: result.append(
+                    fpga._run_programmer([sys.executable, "-c", script, str(release)], Path(directory), log)
+                ))
+                worker.start()
+                try:
+                    self.assertTrue(output.received.wait(5), "progress was not displayed while running")
+                    self.assertTrue(worker.is_alive())
+                finally:
+                    release.touch()
+                    worker.join(5)
+            self.assertEqual(result, [0])
+            self.assertIn("progress", log.read_text(encoding="utf-8"))
+            self.assertIn("finished", output.getvalue())
+
+    def test_programmer_deduplicates_console_progress_and_appends_newline(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "program.log"
+            script = (
+                "import sys; "
+                "sys.stdout.write('step 1\\nstep 1\\nstep 1\\ndone'); "
+                "sys.stdout.flush()"
+            )
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                returncode = fpga._run_programmer(
+                    [sys.executable, "-c", script], Path(directory), log
+                )
+            self.assertEqual(returncode, 0)
+            self.assertEqual(output.getvalue(), "step 1\ndone\n")
+            self.assertEqual(log.read_text(encoding="utf-8").count("step 1"), 3)
+
+    def test_flash_programming_rejects_unsupported_board(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.make_project(root)
+            design = fpga.get_design("001_test", root)
+            board = fpga.load_board(design.board_name, root)
+            build_dir = root / "build"
+            bitstream = build_dir / design.name / f"{design.name}.fs"
+            bitstream.parent.mkdir(parents=True)
+            bitstream.write_text("dummy", encoding="utf-8")
+            args = argparse.Namespace(design=design.name, flash=True)
+            with (
+                mock.patch.object(fpga, "get_design", return_value=design),
+                mock.patch.object(fpga, "load_board", return_value=board),
+                mock.patch.object(fpga, "BUILD_DIR", build_dir),
+            ):
+                with self.assertRaisesRegex(
+                    fpga.FpgaError, "Flash programming is not supported"
+                ):
+                    fpga.command_program(args)
 
     def test_targeted_clean_preserves_other_designs(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

@@ -39,8 +39,9 @@ manifestやツールを変更した場合は、この単体テストを実行し
 ```
 
 外部ツール未導入、ドライバ不備、ボード未接続は環境の問題として報告します。
-`program`はSRAMへの揮発性書き込み（Gowin Programmer operation 2）を使います。
-Flash書き込みは未対応です。SDRAMモジュールの着脱は電源を切ってから行ってください。
+`program`は既定でSRAMへの揮発性書き込み（Gowin Programmer operation 2）を使います。
+外部Flashへ書き込む場合は`--flash`（operation 54による消去・書き込み・検証）を使い、
+書き込み後に電源を入れ直して動作を確認してください。SDRAMモジュールの着脱は電源を切ってから行ってください。
 
 Pull Requestには、変更理由、対象設計、実行したコマンドと結果、未実行の検証を記載します。
 実機確認済みとするには、programmerの終了コード0に加えて、人が観測したLED・UART等の

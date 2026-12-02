@@ -108,8 +108,13 @@ TEST 009_sdram_uart ... PASS errors=0x00000000 first=0x0000000
 ```
 
 `program`はGowin純正`programmer_cli.exe`を使い、電源断で消えるSRAMへ
-`--device GW5A-25A --run 2`で書き込みます。不揮発Flash書き込みは誤操作を避けるため、
-現在のCLIでは無効です。
+`--device GW5A-25A --run 2`で書き込みます。外部Flashへの書き込みには
+`--flash`を指定します。Gowin Programmerの操作54で消去・書き込み・検証を行い、
+既存のFlash内容が上書きされます。書き込み後は電源を入れ直して動作を確認してください。
+
+```powershell
+.\fpga.ps1 program 001_blink --flash
+```
 
 `program`は自動でbuildしません。`build/001_blink/001_blink.fs`が存在しない場合は
 エラーになり、先に実行すべきbuildコマンドを表示します。
@@ -169,7 +174,7 @@ PLLシミュレーションは動作モデル、SDRAMシミュレーションは
   を直接実行しても切り分けできます。
 - Gowin build後に`.fs`が見つからない: `build/<design>/build.log`と生成された
   Gowinプロジェクトを確認し、デバイス型番とtop moduleが正しいことを確認します。
-- Flash書き込みは初期動作確認には不要で、現在は未対応です。まずSRAM書き込みで確認してください。
+- Flashから起動しない場合は`build/<design>/program.log`の検証結果と電源再投入後の動作を確認してください。
 
 ## ロードマップ
 

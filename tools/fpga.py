@@ -345,13 +345,13 @@ def generate_gowin_tcl(design: Design, board: Board, output_dir: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
-def program_command(executable: Path, board: Board, bitstream: Path, location: str) -> list[str]:
+def program_command(executable: Path, board: Board, bitstream: Path, location: str, *, flash: bool = False) -> list[str]:
     return [
         str(executable),
         "--device",
         board.programmer_device,
         "--run",
-        "2",
+        "54" if flash else "2",
         "--fsFile",
         str(bitstream),
         "--cable-index",
@@ -368,6 +368,7 @@ def _run(command: Sequence[str], cwd: Path, log: Path | None = None, timeout: in
             cwd=cwd,
             stdin=subprocess.DEVNULL,
             text=True,
+            errors="replace",
             capture_output=True,
             timeout=timeout,
             check=False,
@@ -381,6 +382,28 @@ def _run(command: Sequence[str], cwd: Path, log: Path | None = None, timeout: in
     if output:
         print(output, end="" if output.endswith("\n") else "\n")
     return result.returncode
+
+
+def _run_programmer(command: Sequence[str], cwd: Path, log: Path) -> int:
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open("w", encoding="utf-8", errors="replace", newline="") as log_file:
+        with subprocess.Popen(
+            list(command), cwd=cwd, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, errors="replace", bufsize=1,
+        ) as process:
+            assert process.stdout is not None
+            previous = None
+            for line in process.stdout:
+                log_file.write(line)
+                log_file.flush()
+                # Programmer repeats the same progress update many times.
+                if line != previous:
+                    print(line, end="", flush=True)
+                previous = line
+            if previous is not None and not previous.endswith("\n"):
+                print(flush=True)
+            return process.wait()
 
 
 def command_list(_: argparse.Namespace) -> int:
@@ -399,6 +422,7 @@ def _version(path: Path, arguments: Sequence[str]) -> tuple[bool, str]:
             [str(path), *arguments],
             stdin=subprocess.DEVNULL,
             text=True,
+            errors="replace",
             capture_output=True,
             timeout=10,
             check=False,
@@ -415,6 +439,7 @@ def _programmer_version(path: Path) -> tuple[bool, str]:
             [str(path), "--help"],
             stdin=subprocess.DEVNULL,
             text=True,
+            errors="replace",
             capture_output=True,
             timeout=10,
             check=False,
@@ -435,6 +460,7 @@ def _capture(command: Sequence[str], timeout: int) -> subprocess.CompletedProces
         cwd=ROOT,
         stdin=subprocess.DEVNULL,
         text=True,
+        errors="replace",
         capture_output=True,
         timeout=timeout,
         check=False,
@@ -584,16 +610,14 @@ def command_program(args: argparse.Namespace) -> int:
         raise FpgaError(
             f"Bitstream not found: {bitstream}. Run '.\\fpga.ps1 build {design.name}' first."
         )
-    if args.flash:
-        raise FpgaError(
-            "Flash programming is not enabled for the Gowin backend yet. Use SRAM programming without --flash."
-        )
+    if args.flash and board.name != "tang_primer_25k":
+        raise FpgaError(f"Flash programming is not supported for board {board.name}")
     programmer = require_tool("programmer")
     location, _ = discover_programmer_location(programmer, board)
-    print("PROGRAM MODE\tSRAM (Gowin Programmer)")
+    print(f"PROGRAM MODE\t{'Flash erase, program, verify' if args.flash else 'SRAM'} (Gowin Programmer)")
     print(f"PROGRAM CABLE\t{board.programmer_cable} at USB location {location}")
     log = BUILD_DIR / design.name / "program.log"
-    result = _run(program_command(programmer, board, bitstream, location), ROOT, log)
+    result = _run_programmer(program_command(programmer, board, bitstream, location, flash=args.flash), ROOT, log)
     if result != 0:
         raise FpgaError(
             f"Programming failed; see {log}. Check the USB cable, Dock firmware, and Windows driver."
@@ -669,7 +693,7 @@ def make_parser() -> argparse.ArgumentParser:
     program_parser = subparsers.add_parser("program", help="program a generated bitstream")
     program_parser.add_argument("design")
     program_parser.add_argument(
-        "--flash", action="store_true", help="reserved; Gowin Flash programming is not enabled yet"
+        "--flash", action="store_true", help="erase, program and verify external Flash"
     )
     program_parser.set_defaults(handler=command_program)
 
