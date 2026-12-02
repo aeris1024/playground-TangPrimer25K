@@ -105,6 +105,25 @@ class FpgaCliTests(unittest.TestCase):
             with self.assertRaisesRegex(fpga.FpgaError, "design directory or common"):
                 fpga.discover_designs(root)
 
+    def test_sim_sources_used_for_sim_only_and_excluded_from_gowin_tcl(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            common_sim = root / "common" / "sim"
+            common_sim.mkdir(parents=True)
+            model = common_sim / "model.sv"
+            model.write_text("module model; endmodule\n", encoding="utf-8")
+            self.make_project(root, extra_design_key='sim_sources = ["../../common/sim/model.sv"]\n')
+            design = fpga.discover_designs(root)["001_test"]
+            board = fpga.load_board(design.board_name, root)
+            self.assertEqual(design.sim_sources, (model.resolve(),))
+
+            tcl = fpga.generate_gowin_tcl(design, board, root / "build")
+            self.assertNotIn("model.sv", tcl)
+
+            sim_cmd = fpga.sim_compile_command(Path("iverilog.exe"), design, root / "sim.vvp")
+            self.assertIn(str(model.resolve()), sim_cmd)
+            self.assertEqual(sim_cmd[-1], str(design.testbench))
+
     def test_environment_tool_override_has_priority(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = Path(directory) / "custom-gw_sh.exe"

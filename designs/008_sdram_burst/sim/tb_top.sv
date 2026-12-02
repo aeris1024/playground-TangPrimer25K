@@ -18,7 +18,7 @@ module tb_top;
 
     top #(
         .CLOCK_HZ(CLOCK_HZ), .BAUD_RATE(BAUD_RATE),
-        .INIT_WAIT_CYCLES(8), .REFRESH_INTERVAL_CYCLES(80)
+        .INIT_WAIT_CYCLES(8), .REFRESH_INTERVAL_CYCLES(40)
     ) dut (.*);
     sdram_model #(.WORDS_PER_CHIP(256)) memory (
         .sdram_clk(sdram_clk), .sdram_cs(sdram_cs),
@@ -28,21 +28,21 @@ module tb_top;
         .init_ok(model_init_ok), .refresh_count(refresh_count),
         .write_burst_count(write_bursts), .read_burst_count(read_bursts)
     );
-    always #5 clk = ~clk;
+    always #10 clk = ~clk;
     initial begin
         expected = "TEST 008_sdram_burst ... PASS read=B000 B001 B002 B003 B004 B005 B006 B007\r\n";
-        repeat (3) @(posedge clk); reset_button = 0;
+        repeat (6) @(posedge clk); reset_button = 0;
         for (byte_index = 0; byte_index < 76; byte_index = byte_index + 1) begin
             @(negedge uart_tx);
-            repeat (CYCLES_PER_BIT / 2) @(posedge clk);
+            repeat (CYCLES_PER_BIT / 2) @(posedge dut.sys_clk);
             if (uart_tx !== 1'b0) begin
                 $display("TEST 008_sdram_burst ... FAIL (start bit)"); $fatal(1);
             end
             for (bit_index = 0; bit_index < 8; bit_index = bit_index + 1) begin
-                repeat (CYCLES_PER_BIT) @(posedge clk);
+                repeat (CYCLES_PER_BIT) @(posedge dut.sys_clk);
                 received[bit_index] = uart_tx;
             end
-            repeat (CYCLES_PER_BIT) @(posedge clk);
+            repeat (CYCLES_PER_BIT) @(posedge dut.sys_clk);
             if (uart_tx !== 1'b1 || received !==
                 (byte_index == 74 ? 8'h0d :
                  byte_index == 75 ? 8'h0a : expected[byte_index])) begin
@@ -51,7 +51,7 @@ module tb_top;
                 $fatal(1);
             end
         end
-        @(posedge clk); #1;
+        @(posedge dut.sys_clk); #1;
         if (!dut.report_done || !dut.test_pass || dut.test_fail ||
             led_ready !== 1'b1 || led_done !== 1'b0 ||
             dut.beats_seen != 8 ||
@@ -64,7 +64,7 @@ module tb_top;
     end
 
     initial begin
-        repeat (30_000) @(posedge clk);
+        repeat (60_000) @(posedge clk);
         $display("TEST 008_sdram_burst ... FAIL (timeout)"); $fatal(1);
     end
 endmodule

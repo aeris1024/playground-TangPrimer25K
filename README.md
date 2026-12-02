@@ -94,11 +94,12 @@ DockのREADY/DONE LEDはactive-highで、FPGA出力が`1`のとき点灯しま�
 
 ### SDRAM設計について
 
-SDRAM設計は16-bit data bus、CAS latency 3、burst length 1で動作します。
-`006_sdram_init`は50 MHz、`007_sdram_bist`・`008_sdram_burst`・`009_sdram_uart`は
-25 MHzを使います。データ転送は8個の連続word commandを1回の論理transactionとして扱います。
+SDRAM設計（`006_sdram_init`〜`009_sdram_uart`）は16-bit data bus、CAS latency 3、
+burst length 1で動作します。GW5Aの`PLLA`で50 MHzから25 MHzのシステムクロック（0°）と
+SDRAMクロック（180°）を生成し、UARTレポータを含めて単一25 MHzクロックドメインで動作します。
+データ転送は8個の連続word commandを1回の論理transaction（8 word境界）として扱います。
 `sdram_cs`は通常のactive-low chip-selectではなく、モジュール上の2個のSDRAMを
-選択する信号です。S1を押すと初期化から再実行します。007と009の既定BIST範囲は
+選択する信号です。S1を押すと同期リセット経由で初期化から再実行します。007と009の既定BIST範囲は
 `4194304 burst × 8 word × 2 byte = 64 MB`です。
 
 009のUART出力例は次のとおりです。
@@ -140,6 +141,7 @@ name = "001_blink"
 board = "tang_primer_25k"
 top = "top"
 sources = ["rtl/top.sv"]
+sim_sources = [] # 任意。シミュレーション専用の動作モデル等を指定
 constraints = ["constraints/blink.cst", "constraints/blink.sdc"]
 testbench = "sim/tb_top.sv"
 ```

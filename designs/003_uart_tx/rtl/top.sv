@@ -42,6 +42,7 @@ module top #(
         .BAUD_RATE(BAUD_RATE)
     ) transmitter (
         .clk(clk),
+        .reset(1'b0),
         .start(tx_start),
         .data(tx_data),
         .tx(uart_tx_pin),

@@ -13,11 +13,13 @@ module burst_uart_reporter (
 
     reg sending = 1'b0;
     reg [6:0] position = 7'd0;
+    reg [2:0] word_index = 3'd0;
+    reg [2:0] digit_index = 3'd0;
     reg result_pass = 1'b0;
     reg [127:0] result_words = 128'd0;
 
     assign uart_start = sending && !uart_busy;
-    assign uart_data = message_byte(position, result_pass, result_words);
+    assign uart_data = message_byte(position, word_index, digit_index, result_pass, result_words);
 
     function automatic [7:0] hex_digit(input [3:0] value);
         begin
@@ -26,36 +28,32 @@ module burst_uart_reporter (
     endfunction
 
     function automatic [7:0] message_byte(
-        input [6:0] index,
-        input pass_value,
+        input [6:0]   index,
+        input [2:0]   word_sel,
+        input [2:0]   digit_sel,
+        input         pass_value,
         input [127:0] words
     );
-        integer offset;
-        integer word_index;
-        integer digit_index;
         reg [15:0] selected_word;
         begin
-            if (index >= 35 && index <= 73) begin
-                offset = index - 35;
-                word_index = offset / 5;
-                digit_index = offset % 5;
-                if (digit_index == 4) begin
+            if (index >= 7'd35 && index <= 7'd73) begin
+                if (digit_sel == 3'd4) begin
                     message_byte = " ";
                 end else begin
-                    case (word_index)
-                        0: selected_word = words[15:0];
-                        1: selected_word = words[31:16];
-                        2: selected_word = words[47:32];
-                        3: selected_word = words[63:48];
-                        4: selected_word = words[79:64];
-                        5: selected_word = words[95:80];
-                        6: selected_word = words[111:96];
+                    case (word_sel)
+                        3'd0: selected_word = words[15:0];
+                        3'd1: selected_word = words[31:16];
+                        3'd2: selected_word = words[47:32];
+                        3'd3: selected_word = words[63:48];
+                        3'd4: selected_word = words[79:64];
+                        3'd5: selected_word = words[95:80];
+                        3'd6: selected_word = words[111:96];
                         default: selected_word = words[127:112];
                     endcase
-                    case (digit_index)
-                        0: message_byte = hex_digit(selected_word[15:12]);
-                        1: message_byte = hex_digit(selected_word[11:8]);
-                        2: message_byte = hex_digit(selected_word[7:4]);
+                    case (digit_sel)
+                        3'd0: message_byte = hex_digit(selected_word[15:12]);
+                        3'd1: message_byte = hex_digit(selected_word[11:8]);
+                        3'd2: message_byte = hex_digit(selected_word[7:4]);
                         default: message_byte = hex_digit(selected_word[3:0]);
                     endcase
                 end
@@ -92,12 +90,16 @@ module burst_uart_reporter (
         if (reset) begin
             sending <= 1'b0;
             position <= 7'd0;
+            word_index <= 3'd0;
+            digit_index <= 3'd0;
             report_done <= 1'b0;
         end else begin
             if (test_done && !sending && !report_done) begin
                 result_pass <= test_pass;
                 result_words <= read_words;
                 position <= 7'd0;
+                word_index <= 3'd0;
+                digit_index <= 3'd0;
                 sending <= 1'b1;
             end else if (uart_start) begin
                 if (position == MESSAGE_LENGTH - 1) begin
@@ -105,6 +107,14 @@ module burst_uart_reporter (
                     report_done <= 1'b1;
                 end else begin
                     position <= position + 1'b1;
+                    if (position >= 7'd35 && position < 7'd73) begin
+                        if (digit_index == 3'd4) begin
+                            digit_index <= 3'd0;
+                            word_index <= word_index + 1'b1;
+                        end else begin
+                            digit_index <= digit_index + 1'b1;
+                        end
+                    end
                 end
             end
         end

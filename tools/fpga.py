@@ -21,7 +21,7 @@ DESIGNS_DIR = ROOT / "designs"
 BOARDS_DIR = ROOT / "boards"
 BUILD_DIR = ROOT / "build"
 
-DESIGN_KEYS = {"name", "board", "top", "sources", "constraints", "testbench"}
+DESIGN_KEYS = {"name", "board", "top", "sources", "sim_sources", "constraints", "testbench"}
 BOARD_KEYS = {
     "name",
     "device",
@@ -68,6 +68,7 @@ class Design:
     constraints: tuple[Path, ...]
     testbench: Path
     manifest: Path
+    sim_sources: tuple[Path, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -110,6 +111,15 @@ def _string_list(data: Mapping[str, object], key: str, path: Path) -> tuple[str,
     value = data.get(key)
     if not isinstance(value, list) or not value or not all(isinstance(item, str) and item for item in value):
         raise FpgaError(f"{path}: '{key}' must be a non-empty list of strings")
+    return tuple(value)
+
+
+def _optional_string_list(data: Mapping[str, object], key: str, path: Path) -> tuple[str, ...]:
+    if key not in data:
+        return ()
+    value = data.get(key)
+    if not isinstance(value, list) or not all(isinstance(item, str) and item for item in value):
+        raise FpgaError(f"{path}: '{key}' must be a list of non-empty strings")
     return tuple(value)
 
 
@@ -189,6 +199,7 @@ def load_design(manifest: Path, root: Path = ROOT) -> Design:
     _reject_unknown(data, DESIGN_KEYS, manifest)
     base = manifest.parent.resolve()
     sources = _resolve_files(base, _string_list(data, "sources", manifest), manifest, root)
+    sim_sources = _resolve_files(base, _optional_string_list(data, "sim_sources", manifest), manifest, root)
     constraints = _resolve_files(base, _string_list(data, "constraints", manifest), manifest, root)
     testbench_entry = _required_string(data, "testbench", manifest)
     testbench = _resolve_files(base, (testbench_entry,), manifest, root)[0]
@@ -200,6 +211,7 @@ def load_design(manifest: Path, root: Path = ROOT) -> Design:
         constraints=constraints,
         testbench=testbench,
         manifest=manifest,
+        sim_sources=sim_sources,
     )
     if design.name != manifest.parent.name:
         raise FpgaError(
@@ -549,6 +561,14 @@ def command_doctor(_: argparse.Namespace) -> int:
     return 1 if missing else 0
 
 
+def sim_compile_command(iverilog: Path, design: Design, executable: Path) -> list[str]:
+    command = [str(iverilog), "-g2012", "-o", str(executable)]
+    command.extend(str(path) for path in design.sources)
+    command.extend(str(path) for path in design.sim_sources)
+    command.append(str(design.testbench))
+    return command
+
+
 def command_sim(args: argparse.Namespace) -> int:
     design = get_design(args.design)
     iverilog = require_tool("iverilog")
@@ -556,9 +576,7 @@ def command_sim(args: argparse.Namespace) -> int:
     output_dir = BUILD_DIR / design.name / "sim"
     output_dir.mkdir(parents=True, exist_ok=True)
     executable = output_dir / "simulation.vvp"
-    compile_command = [str(iverilog), "-g2012", "-o", str(executable)]
-    compile_command.extend(str(path) for path in design.sources)
-    compile_command.append(str(design.testbench))
+    compile_command = sim_compile_command(iverilog, design, executable)
     if _run(compile_command, ROOT, output_dir / "compile.log") != 0:
         raise FpgaError(f"Simulation compile failed; see {output_dir / 'compile.log'}")
     if _run([str(vvp), str(executable)], ROOT, output_dir / "run.log") != 0:

@@ -11,6 +11,7 @@ module tb_top;
     wire [15:0] sdram_dq;
     wire model_init_ok;
     wire [31:0] refresh_count, write_bursts, read_bursts;
+    reg [31:0] init_refreshes;
 
     top #(.INIT_WAIT_CYCLES(8), .REFRESH_INTERVAL_CYCLES(40)) dut (.*);
     sdram_model #(.WORDS_PER_CHIP(256)) memory (
@@ -22,17 +23,26 @@ module tb_top;
         .write_burst_count(write_bursts), .read_burst_count(read_bursts)
     );
 
-    always #5 clk = ~clk;
+    always #10 clk = ~clk;
 
     initial begin
-        repeat (3) @(posedge clk);
+        repeat (6) @(posedge clk);
         reset_button = 1'b0;
-        repeat (300) begin
+        repeat (600) begin
             @(posedge clk); #1;
             if (dut.init_done) begin
                 if (!model_init_ok || led_ready !== 1'b1 ||
                     led_done !== 1'b1 || refresh_count < 16) begin
                     $display("TEST 006_sdram_init ... FAIL (bad initialization sequence)");
+                    $fatal(1);
+                end
+                init_refreshes = refresh_count;
+                // Confirm periodic auto-refresh fires for both chips.
+                repeat (120) @(posedge dut.sys_clk);
+                #1;
+                if (refresh_count < init_refreshes + 4) begin
+                    $display("TEST 006_sdram_init ... FAIL (periodic refresh missing: %0d -> %0d)",
+                             init_refreshes, refresh_count);
                     $fatal(1);
                 end
                 $display("TEST 006_sdram_init ... PASS");

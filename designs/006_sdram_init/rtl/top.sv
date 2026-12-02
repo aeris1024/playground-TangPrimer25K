@@ -1,6 +1,6 @@
 module top #(
-    parameter integer INIT_WAIT_CYCLES = 10_000,
-    parameter integer REFRESH_INTERVAL_CYCLES = 350
+    parameter integer INIT_WAIT_CYCLES = 5_500,
+    parameter integer REFRESH_INTERVAL_CYCLES = 180
 ) (
     input  wire        clk,
     input  wire        reset_button,
@@ -17,17 +17,31 @@ module top #(
     output wire [1:0]  sdram_dqm,
     inout  wire [15:0] sdram_dq
 );
+    wire sys_clk;
+    wire pll_locked;
+    wire system_reset;
     wire init_done;
     wire controller_busy;
-    reg [2:0] reset_pipe = 3'b000;
-    wire system_reset = reset_button || !reset_pipe[2];
-    always @(posedge clk) reset_pipe <= {reset_pipe[1:0], 1'b1};
+
+    sdram_pll_25m clock_gen (
+        .clk_in(clk),
+        .clk_sys(sys_clk),
+        .clk_sdram(sdram_clk),
+        .locked(pll_locked)
+    );
+
+    reset_sync reset_gen (
+        .clk(sys_clk),
+        .pll_locked(pll_locked),
+        .reset_button(reset_button),
+        .reset(system_reset)
+    );
 
     sdram_controller #(
         .INIT_WAIT_CYCLES(INIT_WAIT_CYCLES),
         .REFRESH_INTERVAL_CYCLES(REFRESH_INTERVAL_CYCLES)
     ) controller (
-        .clk(clk),
+        .clk(sys_clk),
         .reset(system_reset),
         .cmd_valid(1'b0),
         .cmd_ready(),
@@ -42,7 +56,6 @@ module top #(
         .cmd_done(),
         .busy(controller_busy),
         .init_done(init_done),
-        .sdram_clk(sdram_clk),
         .sdram_cs(sdram_cs),
         .sdram_ras_n(sdram_ras_n),
         .sdram_cas_n(sdram_cas_n),

@@ -3,6 +3,7 @@ module uart_tx #(
     parameter integer BAUD_RATE = 115_200
 ) (
     input  wire       clk,
+    input  wire       reset,
     input  wire       start,
     input  wire [7:0] data,
     output wire       tx,
@@ -22,7 +23,13 @@ module uart_tx #(
     assign busy = busy_reg;
 
     always @(posedge clk) begin
-        if (!busy_reg) begin
+        if (reset) begin
+            cycle_count <= {COUNT_WIDTH{1'b0}};
+            bit_index <= 4'd0;
+            frame <= 10'h3ff;
+            tx_reg <= 1'b1;
+            busy_reg <= 1'b0;
+        end else if (!busy_reg) begin
             tx_reg <= 1'b1;
             if (start) begin
                 frame <= {1'b1, data, 1'b0};
