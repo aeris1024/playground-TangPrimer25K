@@ -24,7 +24,9 @@ Sipeed / Gowinの公式プロジェクトではありません。
 - Gowin Programmer（既存の開発環境: V1.9.11.03 Education）
 - Icarus Verilog（`iverilog`と`vvp`）
 - Tang Primer 25K Core + Dock、データ通信対応USB-Cケーブル
-- `006`以降ではSipeed Tang 40-pin SDRAMモジュールV1.2
+- `006`〜`009`ではSipeed Tang 40-pin SDRAMモジュールV1.2
+- `010`ではDigilent Pmod I2S2と3.5 mmステレオケーブル
+- `011`ではDigilent Pmod I2S2とライン入力付きのスピーカー等
 
 外部ツールはこのリポジトリに同梱しません。各公式配布元のライセンスと
 インストーラーに従って手動で導入してください。
@@ -91,6 +93,8 @@ DockのREADY/DONE LEDはactive-highで、FPGA出力が`1`のとき点灯しま�
 | [007_sdram_bist](designs/007_sdram_bist/README.md) | 固定値・walking-one・address patternで64 MB全域BIST | SDRAMモジュール |
 | [008_sdram_burst](designs/008_sdram_burst/README.md) | 8 word連続write/readとUARTによる実測値表示 | SDRAMモジュール |
 | [009_sdram_uart](designs/009_sdram_uart/README.md) | 全域BIST結果を機械可読なUART行で送信 | SDRAMモジュール |
+| [010_i2s_loopback](designs/010_i2s_loopback/README.md) | Audio OutとAudio Inを直結し、左右の信号経路を自己診断 | Pmod I2S2、3.5 mmステレオケーブル |
+| [011_i2s_tone](designs/011_i2s_tone/README.md) | 左右テスト音とボタンで音色を変えられる8ステップ音源 | Pmod I2S2 |
 
 ### SDRAM設計について
 
@@ -180,7 +184,7 @@ PLLシミュレーションは動作モデル、SDRAMシミュレーションは
 
 ## ロードマップ
 
-`001`〜`009`は実装済みです。今後の実験候補と検証方針は
+`001`〜`011`は実装済みです。今後の実験候補と検証方針は
 [ロードマップ](docs/ROADMAP.md)を参照してください。
 
 ## ライセンスと貢献

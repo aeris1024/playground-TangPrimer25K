@@ -55,7 +55,7 @@ class FpgaCliTests(unittest.TestCase):
             {
                 "001_blink", "002_button", "003_uart_tx", "004_pll", "005_bram",
                 "006_sdram_init", "007_sdram_bist", "008_sdram_burst",
-                "009_sdram_uart",
+                "009_sdram_uart", "010_i2s_loopback", "011_i2s_tone",
             },
         )
         self.assertEqual(designs["001_blink"].top, "top")

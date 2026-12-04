@@ -1,0 +1,7 @@
+name = "010_i2s_loopback"
+board = "tang_primer_25k"
+top = "top"
+sources = ["../../common/rtl/i2s_master.sv", "../../common/rtl/reset_sync.sv", "../../common/rtl/uart_tx.sv", "rtl/loopback_bist.sv", "rtl/loopback_uart_report.sv", "rtl/top.sv"]
+constraints = ["constraints/i2s_loopback.cst", "../../common/constraints/tang_primer_25k_i2s.sdc"]
+sim_sources = ["../../common/sim/i2s_dac_monitor.sv"]
+testbench = "sim/tb_top.sv"

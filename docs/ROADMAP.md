@@ -19,11 +19,13 @@
 | [007_sdram_bist](../designs/007_sdram_bist/README.md) | SDRAM全容量BIST |
 | [008_sdram_burst](../designs/008_sdram_burst/README.md) | 8 word transaction、読み戻し値の表示 |
 | [009_sdram_uart](../designs/009_sdram_uart/README.md) | BIST結果のUARTレポート |
+| [010_i2s_loopback](../designs/010_i2s_loopback/README.md) | DACからADCへのアナログループバックと左右の自己診断 |
+| [011_i2s_tone](../designs/011_i2s_tone/README.md) | DDSによるテスト音と8ステップ音源 |
 
 ## 実験候補
 
-- FIFO、SPI、I2S
-- DDS、FIR/IIR、FFT
+- FIFO、SPI
+- 音声ディレイ、FIR/IIR、FFT
 - DMA、softcore
 - 実験用Yosys + nextpnr-gowin + Apicula backend（現在のCLIは未対応）
 

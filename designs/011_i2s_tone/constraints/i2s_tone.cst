@@ -1,0 +1,18 @@
+// Tang Primer 25K Dock J6, Digilent Pmod I2S2 DAC row.
+IO_LOC "clk" E2;
+IO_PORT "clk" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=OFF BANK_VCCIO=3.3;
+
+IO_LOC "dac_mclk" F5; // J6-11 to Pmod pin 1
+IO_LOC "dac_lrck" G7; // J6-9 to Pmod pin 2
+IO_LOC "dac_bclk" H8; // J6-7 to Pmod pin 3
+IO_LOC "dac_sdata" H5; // J6-5 to Pmod pin 4
+IO_PORT "dac_mclk" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+IO_PORT "dac_lrck" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+IO_PORT "dac_bclk" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+IO_PORT "dac_sdata" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+
+// Tang Primer 25K Dock buttons are active high.
+IO_LOC "button_s1" H11;
+IO_PORT "button_s1" IO_TYPE=LVCMOS33 PULL_MODE=DOWN DRIVE=OFF BANK_VCCIO=3.3;
+IO_LOC "button_s2" H10;
+IO_PORT "button_s2" IO_TYPE=LVCMOS33 PULL_MODE=DOWN DRIVE=OFF BANK_VCCIO=3.3;
